@@ -8,7 +8,9 @@ const ActiveOrderGuard = ({ children }) => {
 
   // If there's an active order, redirect to the corresponding tracking page
   if (activeOrderId) {
-    if (activeOrderType === 'takeaway') {
+    if (activeOrderType === 'delivery') {
+      return <Navigate to="/delivery-tracking" state={{ orderId: activeOrderId }} replace />;
+    } else if (activeOrderType === 'takeaway') {
       return <Navigate to="/takeaway-order-success" state={{ autoTrack: true, orderId: activeOrderId }} replace />;
     } else if (activeOrderType === 'dine-in') {
       return <Navigate to="/order-success" state={{ autoTrack: true, orderId: activeOrderId, tableNumber: tableNumber || '06' }} replace />;

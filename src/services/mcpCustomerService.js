@@ -43,12 +43,15 @@ export async function sendToCustomerMCP({
   orderStatus = null,
   detectedLanguage = null,
   sessionId = null,
+  customerId = null,
+  deliveryAddress = null,
+  foodPreference = null,
 } = {}) {
 
   const body = {
     prompt,
     chat_history: chatHistory.map(m => ({
-      role: m.role,
+      role: m.role === 'agent' || m.role === 'model' ? 'assistant' : (m.role || 'user'),
       text: m.text || m.content || '',
     })),
     is_voice: isVoice,
@@ -67,6 +70,9 @@ export async function sendToCustomerMCP({
   if (orderStatus) body.order_status = orderStatus;
   if (detectedLanguage) body.detected_language = detectedLanguage;
   if (sessionId) body.session_id = sessionId;
+  if (customerId) body.customer_id = customerId;
+  if (deliveryAddress) body.delivery_address = deliveryAddress;
+  if (foodPreference) body.food_preference = foodPreference;
 
 
   const res = await fetch(`${API_BASE}/api/v1/public/mcp/customer-chat`, {

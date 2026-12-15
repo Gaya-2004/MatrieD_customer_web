@@ -1,11 +1,34 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
+import { registerCartBridge } from './cartBridge';
 
 const CartContext = createContext();
 
+export const ORDER_TYPES = { DINE_IN: 'Dine In', TAKE_AWAY: 'Take Away', DELIVERY: 'Delivery' };
+
+/** Order mode implied by a URL path (null when the page is mode-neutral, e.g. /menu). */
+const modeFromPath = (path = '') => {
+  const p = path.toLowerCase();
+  if (p.includes('takeaway') || p.includes('take-away')) return ORDER_TYPES.TAKE_AWAY;
+  if (p.includes('delivery')) return ORDER_TYPES.DELIVERY;
+  if (p.includes('dine-in') || p.includes('order-success') || p.includes('checkout') || p.includes('payment')) return ORDER_TYPES.DINE_IN;
+  return null;
+};
+
+const readStoredOrderType = () => {
+  try { return sessionStorage.getItem('maitred_order_type') || ORDER_TYPES.DINE_IN; } catch { return ORDER_TYPES.DINE_IN; }
+};
+
 export const CartProvider = ({ children }) => {
   const location = useLocation();
-  const isTakeaway = location.pathname.includes('takeaway') || location.pathname.includes('take-away');
+  const [storedOrderType, setStoredOrderType] = useState(readStoredOrderType);
+  const orderType = modeFromPath(location.pathname) || storedOrderType;
+  const isTakeaway = orderType === ORDER_TYPES.TAKE_AWAY;
+  const isDelivery = orderType === ORDER_TYPES.DELIVERY;
+  const setOrderType = (type) => {
+    try { sessionStorage.setItem('maitred_order_type', type); } catch { /* ignore */ }
+    setStoredOrderType(type);
+  };
   const [carts, setCarts] = useState(() => {
     localStorage.removeItem('udipi_carts_v2');
     localStorage.removeItem('maitred_carts_v2');
@@ -61,18 +84,21 @@ export const CartProvider = ({ children }) => {
   };
 
   const getActiveKeys = () => {
-    const isTakeawayCurrent = window.location.pathname.includes('takeaway') || window.location.pathname.includes('take-away');
+    const currentMode = modeFromPath(window.location.pathname) || readStoredOrderType();
+    const isTakeawayCurrent = currentMode === ORDER_TYPES.TAKE_AWAY;
+    const isDeliveryCurrent = currentMode === ORDER_TYPES.DELIVERY;
     const activeTable = localStorage.getItem('active_table_number') || '06';
     const dynDineinKey = `dinein_${activeTable}`;
     return {
       isTakeawayCurrent,
+      isDeliveryCurrent,
       dynDineinKey,
-      dynCartKey: isTakeawayCurrent ? 'takeaway' : dynDineinKey
+      dynCartKey: isDeliveryCurrent ? 'delivery' : isTakeawayCurrent ? 'takeaway' : dynDineinKey
     };
   };
 
   const dineinKey = `dinein_${tableNumber}`;
-  const cartKey = isTakeaway ? 'takeaway' : dineinKey;
+  const cartKey = isDelivery ? 'delivery' : isTakeaway ? 'takeaway' : dineinKey;
 
   useEffect(() => {
     let tableParam = new URLSearchParams(location.search).get('table');
@@ -103,23 +129,31 @@ export const CartProvider = ({ children }) => {
     });
   };
 
-  const addToCart = (item, initialQuantity = 1) => {
-    console.log("addToCart called with item:", item.name, "qty:", initialQuantity, "stack:", new Error().stack);
+  const addToCart = (item, initialQuantity = 1, specialInstructions = '') => {
     const q = isNaN(Number(initialQuantity)) ? 1 : Number(initialQuantity);
+    const noteStr = typeof specialInstructions === 'string' ? specialInstructions.trim() : '';
     const updateHelper = (prevList) => {
       const existing = prevList.find((c) => c.id === item.id);
       if (existing) {
         return prevList.map((c) =>
-          c.id === item.id ? { ...c, ...item, quantity: (Number(c.quantity) || 0) + q } : c
+          c.id === item.id
+            ? {
+                ...c,
+                ...item,
+                quantity: (Number(c.quantity) || 0) + q,
+                note: noteStr || c.note || '',
+              }
+            : c
         );
       }
-      return [...prevList, { ...item, quantity: q, note: '' }];
+      return [...prevList, { ...item, quantity: q, note: noteStr || item.note || '' }];
     };
 
     setCarts((prev) => {
-      const { isTakeawayCurrent, dynDineinKey, dynCartKey } = getActiveKeys();
+      const { isTakeawayCurrent, isDeliveryCurrent, dynDineinKey, dynCartKey } = getActiveKeys();
       const currentCart = prev[dynCartKey] || [];
       const updatedCart = updateHelper(currentCart);
+      if (isDeliveryCurrent) return { ...prev, [dynCartKey]: updatedCart };
       const otherKey = isTakeawayCurrent ? dynDineinKey : 'takeaway';
       const otherCart = (!prev[otherKey] || prev[otherKey].length === 0) ? updatedCart : prev[otherKey];
       return { ...prev, [dynCartKey]: updatedCart, [otherKey]: otherCart };
@@ -127,11 +161,13 @@ export const CartProvider = ({ children }) => {
   };
 
   const syncCartToOtherMode = (targetMode) => {
-    const isTargetTakeaway = String(targetMode).toLowerCase().includes('takeaway') || String(targetMode).toLowerCase().includes('take-away');
+    const tm = String(targetMode).toLowerCase();
+    const isTargetTakeaway = tm.includes('takeaway') || tm.includes('take-away') || tm.includes('take away');
+    const isTargetDelivery = tm.includes('delivery');
     setCarts(prev => {
-      const { dynDineinKey } = getActiveKeys();
-      const targetKey = isTargetTakeaway ? 'takeaway' : dynDineinKey;
-      const sourceKey = isTargetTakeaway ? dynDineinKey : 'takeaway';
+      const { dynDineinKey, dynCartKey } = getActiveKeys();
+      const targetKey = isTargetDelivery ? 'delivery' : isTargetTakeaway ? 'takeaway' : dynDineinKey;
+      const sourceKey = (isTargetDelivery || isTargetTakeaway) && dynCartKey !== targetKey ? dynCartKey : (isTargetTakeaway ? dynDineinKey : 'takeaway');
       const sourceCart = prev[sourceKey] || [];
       const currentTarget = prev[targetKey] || [];
       return {
@@ -148,7 +184,7 @@ export const CartProvider = ({ children }) => {
       const updater = (list) => (list || [])
         .map((c) => (c.id === id ? { ...c, quantity: Math.max(0, (Number(c.quantity) || 0) + d) } : c))
         .filter((c) => c.quantity > 0);
-      return { ...prev, [dynDineinKey]: updater(prev[dynDineinKey]), takeaway: updater(prev.takeaway) };
+      return { ...prev, [dynDineinKey]: updater(prev[dynDineinKey]), takeaway: updater(prev.takeaway), delivery: updater(prev.delivery) };
     });
   };
 
@@ -161,7 +197,7 @@ export const CartProvider = ({ children }) => {
         if (q === 0) return (list || []).filter((c) => c.id !== id);
         return (list || []).map((c) => (c.id === id ? { ...c, quantity: q } : c));
       };
-      return { ...prev, [dynDineinKey]: updater(prev[dynDineinKey]), takeaway: updater(prev.takeaway) };
+      return { ...prev, [dynDineinKey]: updater(prev[dynDineinKey]), takeaway: updater(prev.takeaway), delivery: updater(prev.delivery) };
     });
   };
 
@@ -171,7 +207,8 @@ export const CartProvider = ({ children }) => {
       return {
         ...prev,
         [dynDineinKey]: (prev[dynDineinKey] || []).filter((c) => c.id !== id),
-        takeaway: (prev.takeaway || []).filter((c) => c.id !== id)
+        takeaway: (prev.takeaway || []).filter((c) => c.id !== id),
+        delivery: (prev.delivery || []).filter((c) => c.id !== id)
       };
     });
   };
@@ -182,7 +219,8 @@ export const CartProvider = ({ children }) => {
       return {
         ...prev,
         [dynDineinKey]: (prev[dynDineinKey] || []).map((c) => (c.id === id ? { ...c, note } : c)),
-        takeaway: (prev.takeaway || []).map((c) => (c.id === id ? { ...c, note } : c))
+        takeaway: (prev.takeaway || []).map((c) => (c.id === id ? { ...c, note } : c)),
+        delivery: (prev.delivery || []).map((c) => (c.id === id ? { ...c, note } : c))
       };
     });
   };
@@ -190,12 +228,12 @@ export const CartProvider = ({ children }) => {
   const clearCart = () => {
     setCarts(prev => {
       const { dynDineinKey } = getActiveKeys();
-      return { ...prev, [dynDineinKey]: [], takeaway: [] };
+      return { ...prev, [dynDineinKey]: [], takeaway: [], delivery: [] };
     });
   };
 
   const clearAllCarts = () => {
-    setCarts({ dinein: [], takeaway: [] });
+    setCarts({ dinein: [], takeaway: [], delivery: [] });
   };
 
   const totalItems = cart.length;
@@ -203,6 +241,36 @@ export const CartProvider = ({ children }) => {
   const serviceCharge = 0;
   const gst = 0;
   const totalAmount = subtotal;
+
+  // Expose live cart state + mutators to non-React code (Vapi tool handlers, route dispatcher).
+  const bridgeRef = React.useRef({});
+  bridgeRef.current = {
+    getState: () => ({ items: cart, orderType, tableNumber, itemCount: cart.reduce((n, c) => n + (Number(c.quantity) || 0), 0), subtotal }),
+    addItem: (item, qty = 1, note = '') => addToCart(item, qty, note),
+    removeItem: removeCartItem,
+    setQuantity: updateItemQuantity,
+    changeQuantity: changeQty,
+    updateNote,
+    clearCart,
+    setOrderType,
+    setTableNumber,
+    syncCartToOtherMode,
+  };
+  useEffect(() => {
+    registerCartBridge({
+      getState: () => bridgeRef.current.getState(),
+      addItem: (...a) => bridgeRef.current.addItem(...a),
+      removeItem: (...a) => bridgeRef.current.removeItem(...a),
+      setQuantity: (...a) => bridgeRef.current.setQuantity(...a),
+      changeQuantity: (...a) => bridgeRef.current.changeQuantity(...a),
+      updateNote: (...a) => bridgeRef.current.updateNote(...a),
+      clearCart: () => bridgeRef.current.clearCart(),
+      setOrderType: (...a) => bridgeRef.current.setOrderType(...a),
+      setTableNumber: (...a) => bridgeRef.current.setTableNumber(...a),
+      syncCartToOtherMode: (...a) => bridgeRef.current.syncCartToOtherMode(...a),
+    });
+    return () => registerCartBridge(null);
+  }, []);
 
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [activeCategory, setActiveCategory] = useState('all');
@@ -237,6 +305,8 @@ export const CartProvider = ({ children }) => {
         totalAmount,
         tableNumber,
         setTableNumber,
+        orderType,
+        setOrderType,
         isCartOpen,
         setIsCartOpen,
         activeCategory,

@@ -6,28 +6,37 @@ import '../styles/checkout.css';
 import '../styles/flow_screens.css';
 import { useLanguage } from '../context/LanguageContext';
 import { useVoiceAgent } from '../context/VoiceAgentContext';
+import { useCheckoutStore } from '../store/useCheckoutStore';
 const Checkout = ({ isTakeaway }) => {
   const navigate = useNavigate();
   const location = useLocation();
   const { t, language } = useLanguage();
   const { agentState, setFlowStage, isAgentOpen } = useVoiceAgent();
+  const {
+    customerName: storeName,
+    customerPhone: storePhone,
+    setCustomerName: setStoreName,
+    setCustomerPhone: setStorePhone,
+  } = useCheckoutStore();
   const autoFillRef = useRef(false);
   const {
-    cart,
+    cart: contextCart,
     addToCart,
     subtotal,
     totalAmount: total,
     tableNumber,
+    setTableNumber,
     changeQty,
     updateItemQuantity,
     isCartOpen,
     setIsCartOpen
   } = useCart();
+  const cart = contextCart.length > 0 ? contextCart : (Array.isArray(location.state?.cartData) ? location.state.cartData : []);
 
-  // Priority: VoiceAgentContext > location.state > sessionStorage
+  // Priority: useCheckoutStore > VoiceAgentContext > location.state > sessionStorage
   const [formData, setFormData] = useState(() => ({
-    name:  agentState?.customerName  || location.state?.formData?.name  || sessionStorage.getItem('customer_name')  || '',
-    phone: agentState?.mobileNumber  || location.state?.formData?.phone || sessionStorage.getItem('customer_phone') || ''
+    name:  storeName  || agentState?.customerName  || location.state?.formData?.name  || sessionStorage.getItem('customer_name')  || '',
+    phone: storePhone || agentState?.mobileNumber  || location.state?.formData?.phone || sessionStorage.getItem('customer_phone') || ''
   }));
   const isAgentFilled = !!(agentState?.customerName && agentState?.mobileNumber);
 
@@ -37,7 +46,13 @@ const Checkout = ({ isTakeaway }) => {
   const [autoTransitioning, setAutoTransitioning] = useState(false);
   const [countdown, setCountdown] = useState(null);
 
-  // Cart items sync
+  // Sync live checkout store changes (from Vapi Voice / Chat) into formData immediately
+  useEffect(() => {
+    setFormData(prev => ({
+      name: storeName || prev.name,
+      phone: storePhone || prev.phone,
+    }));
+  }, [storeName, storePhone]);
 
   // Sync agent-provided data when context updates
   useEffect(() => {
@@ -73,7 +88,7 @@ const Checkout = ({ isTakeaway }) => {
     if (name === 'phone') {
       const onlyNums = value.replace(/[^0-9]/g, '');
       setFormData(prev => ({ ...prev, [name]: onlyNums }));
-      sessionStorage.setItem('customer_phone', onlyNums);
+      setStorePhone(onlyNums);
 
       if (hasAttemptedSubmit) {
         if (!/^\d{10}$/.test(onlyNums)) {
@@ -87,7 +102,7 @@ const Checkout = ({ isTakeaway }) => {
 
     setFormData(prev => ({ ...prev, [name]: value }));
     if (name === 'name') {
-      sessionStorage.setItem('customer_name', value);
+      setStoreName(value);
     }
 
     if (hasAttemptedSubmit && name === 'name') {
@@ -214,76 +229,57 @@ const Checkout = ({ isTakeaway }) => {
 
   const [cookingInstructions, setCookingInstructions] = useState('');
 
-  // Pre-populate with default items from screenshot if cart is empty or only 1 item
-  useEffect(() => {
-    if (cart.length === 0) {
-      // Seed Onion Rava Dosa x 2, Chicken Biryani x 1, Special Filter Coffee x 2
-      const dosa = {
-        id: 101,
-        name: 'Onion Rava Dosa',
-        tamilName: 'வெங்காய ரவா தோசை',
-        category: 'dosa',
-        price: 100,
-        description: 'Crispy semolina dosa with fine chopped onions, green chillies & spice blend.',
-        image: '/assets/images/dishes/onion_rava_dosa.png',
-        serves: '1'
-      };
-      const biryani = {
-        id: 9,
-        name: 'Chicken Biryani',
-        tamilName: 'சிக்கன் பிரியாணி',
-        category: 'rice',
-        price: 210,
-        description: 'Aromatic basmati rice with marinated chicken, spices and herbs.',
-        image: '/assets/images/dishes/chicken_biryani.png',
-        serves: '1',
-        note: 'Please, Just a little bit spicy only....'
-      };
-      const coffee = {
-        id: 11,
-        name: 'Special Filter Coffee',
-        tamilName: 'ஸ்பெஷல் பில்டர் காபி',
-        category: 'beverages',
-        price: 45,
-        description: 'Authentic South Indian chicory-blend coffee frothed with hot milk.',
-        image: '/assets/images/dishes/special_filter_coffee.png',
-        serves: '1'
-      };
-
-      addToCart(dosa, 2);
-      addToCart(biryani, 1);
-      addToCart(coffee, 2);
-    }
-  }, []);
-
   const totalCalculated = cart.reduce((s, c) => s + (Number(c.price) || 0) * (Number(c.quantity) || 0), 0);
-  const subtotalVal = totalCalculated > 0 ? totalCalculated : 500.00;
-  const cgstVal = Number((subtotalVal * 0.025).toFixed(2));
-  const sgstVal = Number((subtotalVal * 0.025).toFixed(2));
-  const grandTotalVal = Number((subtotalVal + cgstVal + sgstVal).toFixed(2));
+  const subtotalVal = totalCalculated;
+  const cgstVal = 0;
+  const sgstVal = 0;
+  const grandTotalVal = Number(subtotalVal.toFixed(2));
   const isManualCheckout = location.state?.manualFlow || false;
   const backLink = isTakeaway ? '/take-away' : '/dine-in';
   const totalItemCount = cart.reduce((sum, item) => sum + (Number(item.quantity) || 1), 0);
 
-  // For manual checkout (Screen 9): Onion Rava Dosa (Rs. 100) + Butter Chicken (Rs. 240) = Subtotal Rs. 340
-  const manualSubtotal = 340.00;
-  const manualServiceCharge = 17.00; // 5%
-  const manualGst = 61.20; // 18%
-  const manualTotal = 418.20;
-
   const handleManualContinue = () => {
-    navigate('/payment', {
+    setHasAttemptedSubmit(true);
+    let valid = true;
+
+    if (!formData.name || !formData.name.trim()) {
+      setNameError(language === 'Tamil' ? 'தயவுசெய்து உங்கள் பெயரை உள்ளிடவும்.' : 'Please enter your full name.');
+      valid = false;
+    } else {
+      setNameError('');
+    }
+
+    const cleanPhone = (formData.phone || '').replace(/\D/g, '');
+    if (!/^\d{10}$/.test(cleanPhone)) {
+      setPhoneError(language === 'Tamil' ? 'தயவுசெய்து சரியான 10 இலக்க தொலைபேசி எண்ணை உள்ளிடவும்.' : 'Please enter a valid 10-digit phone number.');
+      valid = false;
+    } else {
+      setPhoneError('');
+    }
+
+    if (cart.length === 0) {
+      valid = false;
+    }
+
+    if (!valid) return;
+
+    sessionStorage.setItem('customer_name', formData.name.trim());
+    sessionStorage.setItem('customer_phone', cleanPhone);
+
+    const paymentRoute = isTakeaway ? '/takeaway-payment' : '/payment';
+    navigate(paymentRoute, {
       state: {
         manualFlow: true,
-        subtotal: manualSubtotal,
-        serviceCharge: manualServiceCharge,
-        gst: manualGst,
-        grandTotal: manualTotal,
+        subtotal: subtotalVal,
+        serviceCharge: 0,
+        gst: Number((cgstVal + sgstVal).toFixed(2)),
+        grandTotal: grandTotalVal,
+        cartData: cart,
         formData: {
-          name: formData.name || 'Jon',
-          phone: formData.phone || '',
-          table: tableNumber || '06',
-          instructions: cookingInstructions || 'less spicy,No Onions'
+          name: formData.name.trim(),
+          phone: cleanPhone,
+          table: isTakeaway ? 'Take Away' : (tableNumber || '06'),
+          instructions: cookingInstructions.trim()
         }
       }
     });
@@ -309,13 +305,11 @@ const Checkout = ({ isTakeaway }) => {
       <div className="flow-page-bg">
         <div className="flow-top-breadcrumbs">Maitre D · Manual checkout</div>
         <Header
-          tableNumber={tableNumber || '06'}
+          tableNumber={isTakeaway ? 'Take Away' : (tableNumber || '06')}
           menuWireframeHeader={true}
           showDateTime={true}
-          onTableClick={() => {
-            const next = prompt('Enter Table Number:', tableNumber || '06');
-            if (next) setTableNumber(next);
-          }}
+          editableTable={!isTakeaway}
+          onTableChange={(next) => setTableNumber(next)}
         />
 
         <main className="manual-checkout-container">
@@ -323,7 +317,7 @@ const Checkout = ({ isTakeaway }) => {
           <section className="manual-checkout-left">
             <button
               className="manual-back-to-menu-btn"
-              onClick={() => navigate('/dine-in?flow=8')}
+              onClick={() => navigate(backLink)}
               type="button"
             >
               <i className="fa-solid fa-arrow-left" />
@@ -331,7 +325,7 @@ const Checkout = ({ isTakeaway }) => {
             </button>
 
             <h1 className="manual-checkout-title">Checkout</h1>
-            <div className="manual-checkout-subtitle">Dine In Order</div>
+            <div className="manual-checkout-subtitle">{isTakeaway ? 'Take Away Order' : 'Dine In Order'}</div>
 
             <div className="manual-section-heading">Customer details</div>
 
@@ -340,11 +334,13 @@ const Checkout = ({ isTakeaway }) => {
               <input
                 type="text"
                 className="manual-form-input"
-                placeholder="Jon"
-                value={formData.name || 'Jon'}
+                placeholder="Enter your full name"
+                value={formData.name || ''}
                 onChange={handleChange}
                 name="name"
+                required
               />
+              {nameError && <div style={{ color: '#dc2626', fontSize: '0.82rem', marginTop: '4px' }}>{nameError}</div>}
             </div>
 
             <div className="manual-form-group">
@@ -357,75 +353,72 @@ const Checkout = ({ isTakeaway }) => {
                 onChange={handleChange}
                 name="phone"
                 maxLength="10"
+                required
               />
+              {phoneError && <div style={{ color: '#dc2626', fontSize: '0.82rem', marginTop: '4px' }}>{phoneError}</div>}
             </div>
 
-            <div className="manual-form-group">
-              <label className="manual-form-label">TABLE NO*</label>
-              <input
-                type="text"
-                className="manual-form-input readonly"
-                value={tableNumber || '06'}
-                readOnly
-              />
-            </div>
+            {!isTakeaway && (
+              <div className="manual-form-group">
+                <label className="manual-form-label">TABLE NO*</label>
+                <input
+                  type="text"
+                  className="manual-form-input readonly"
+                  value={tableNumber || '06'}
+                  readOnly
+                />
+              </div>
+            )}
 
             <div className="manual-form-group">
               <label className="manual-form-label">SPECIAL INSTRUCTIONS</label>
               <textarea
                 className="manual-form-textarea"
-                placeholder="less spicy,No Onions"
-                value={cookingInstructions || 'less spicy,No Onions'}
+                placeholder="Any special cooking instructions (optional)..."
+                value={cookingInstructions}
                 onChange={(e) => setCookingInstructions(e.target.value)}
               />
             </div>
           </section>
 
-          {/* Right Column: Order Summary */}
+          {/* Right Column: Order Summary (Real Cart Items Only) */}
           <section className="manual-checkout-right">
             <div>
-              <div className="manual-summary-heading">Order Summary</div>
+              <div className="manual-summary-heading">Order Summary ({cart.reduce((s, i) => s + (Number(i.quantity) || 1), 0)} items)</div>
 
-              <div className="manual-summary-item-card">
-                <div className="manual-summary-item-header">
-                  <span>Onion Rava Dosa</span>
-                  <span>Rs. 100</span>
+              <div style={{ maxHeight: '320px', overflowY: 'auto', paddingRight: '4px' }}>
+              {cart.length === 0 ? (
+                <div style={{ padding: '1.25rem 0', color: '#71717a', fontSize: '0.92rem' }}>
+                  Your cart is empty. Please add items from the menu before checking out.
                 </div>
-                <div className="manual-summary-item-sub">
-                  Crispy, lacy semolina crepes infused with sautéed onions, green chilies.
-                </div>
-              </div>
-
-              <div className="manual-summary-item-card">
-                <div className="manual-summary-item-header">
-                  <span>Butter Chicken</span>
-                  <span>Rs. 240</span>
-                </div>
-                <div className="manual-summary-item-sub">
-                  Tender chicken in buttery tomato gravy with basmati rice.
-                </div>
+              ) : (
+                cart.map((item) => {
+                  const lineTotal = (Number(item.price) || 0) * (Number(item.quantity) || 1);
+                  return (
+                    <div key={item.id} className="manual-summary-item-card">
+                      <div className="manual-summary-item-header">
+                        <span>{item.name} × {item.quantity || 1}</span>
+                        <span>Rs. {lineTotal.toFixed(2)}</span>
+                      </div>
+                      {(item.note || item.description) && (
+                        <div className="manual-summary-item-sub">
+                          {item.note || item.description}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })
+              )}
               </div>
 
               <div className="manual-calc-rows">
                 <div className="manual-calc-row">
                   <span>Sub total</span>
-                  <span>Rs. 340.00</span>
-                </div>
-                <div className="manual-calc-row">
-                  <span>Service Charge (5%)</span>
-                  <span>Rs. 17.00</span>
-                </div>
-                <div className="manual-calc-row">
-                  <span>GST (18%)</span>
-                  <span>Rs. 61.20</span>
-                </div>
-                <div className="manual-calc-row">
-                  <span>Service Charge (0)</span>
-                  <span>Rs. 0</span>
+                  <span>Rs. {subtotalVal.toFixed(2)}</span>
                 </div>
                 <div className="manual-calc-row total-row">
                   <span>Total :</span>
-                  <span>Rs. 418.20</span>
+                  <span>Rs. {grandTotalVal.toFixed(2)}</span>
                 </div>
               </div>
             </div>
@@ -434,6 +427,7 @@ const Checkout = ({ isTakeaway }) => {
               <button
                 className="manual-continue-btn"
                 onClick={handleManualContinue}
+                disabled={cart.length === 0}
                 type="button"
               >
                 Continue to Payment
@@ -581,14 +575,6 @@ const Checkout = ({ isTakeaway }) => {
               <div className="flow-bill-row">
                 <span>Subtotal</span>
                 <span>Rs. {subtotalVal.toFixed(2)}</span>
-              </div>
-              <div className="flow-bill-row">
-                <span>CGST (2.5%)</span>
-                <span>Rs. {cgstVal.toFixed(2)}</span>
-              </div>
-              <div className="flow-bill-row">
-                <span>SGST (2.5%)</span>
-                <span>Rs. {sgstVal.toFixed(2)}</span>
               </div>
               <div className="flow-bill-row grand-total">
                 <span>Grand Total</span>

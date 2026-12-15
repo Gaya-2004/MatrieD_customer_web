@@ -27,15 +27,23 @@ function Home() {
   }, [])
 
   const handleDineInClick = () => {
-    if (!tableNumber) setTableNumber('06')
-    localStorage.setItem('active_table_number', tableNumber || '06')
-    localStorage.setItem('active_order_type', 'dine_in')
-    navigate('/dine-in?flow=2')
+    setTableInput('')
+    setScannerError('')
+    setShowTableModal(true)
   }
 
   const handleTakeAwayClick = () => {
     localStorage.setItem('active_order_type', 'takeaway')
     navigate('/take-away')
+  }
+
+  const handleDeliveryClick = () => {
+    localStorage.setItem('active_order_type', 'delivery')
+    navigate('/delivery')
+  }
+
+  const handleCateringClick = () => {
+    navigate('/catering')
   }
 
   const handleTalkToAgent = () => {
@@ -256,6 +264,7 @@ function Home() {
       <Header
         tableNumber={tableNumber || '06'}
         wireframeHeader={true}
+        hideTableIndicator={true}
         onTableClick={handleDineInClick}
       />
 
@@ -339,6 +348,43 @@ function Home() {
                 </div>
                 <span className="wf-btn-label">{t('takeAway') || 'Take Away'}</span>
               </button>
+
+              {/* 4. Delivery */}
+              <button
+                className="wf-action-btn"
+                onClick={handleDeliveryClick}
+                id="btn-delivery"
+                title="Order Home Delivery"
+              >
+                <div className="wf-btn-icon">
+                  <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round">
+                    <circle cx="5.5" cy="17.5" r="2.5" />
+                    <circle cx="17.5" cy="17.5" r="2.5" />
+                    <path d="M8 17.5h7M14 17.5V9h3.5l2.5 4v4.5h-1" />
+                    <path d="M3 12h7l2 5.5" />
+                  </svg>
+                </div>
+                <span className="wf-btn-label">{t('delivery') || 'Delivery'}</span>
+              </button>
+
+              {/* 5. Catering */}
+              <button
+                className="wf-action-btn"
+                onClick={handleCateringClick}
+                id="btn-catering"
+                title="Bulk & Event Catering"
+              >
+                <div className="wf-btn-icon">
+                  <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M3 16h18" />
+                    <path d="M5 16a7 7 0 0 1 14 0" />
+                    <path d="M12 6v3" />
+                    <path d="M10 6h4" />
+                    <path d="M2 19h20" />
+                  </svg>
+                </div>
+                <span className="wf-btn-label">{t('catering') || 'Catering'}</span>
+              </button>
             </div>
           </div>
         </main>
@@ -375,8 +421,8 @@ function Home() {
             )}
 
             <div className="scanner-manual-card">
-              <h5 className="manual-card-title">Unable to scan?</h5>
-              <p className="manual-card-subtitle">Enter the table number manually from your table card</p>
+              <h5 className="manual-card-title">Choose Your Table Number</h5>
+              <p className="manual-card-subtitle">Enter your table number (e.g. 01, 06, 12) to start Dine-In ordering</p>
               <div className="manual-input-group">
                 <input 
                   type="text" 
@@ -386,7 +432,7 @@ function Home() {
                   onChange={(e) => setTableInput(e.target.value)}
                   onKeyDown={(e) => e.key === 'Enter' && validateAndEnterTable(tableInput)}
                 />
-                <button className="manual-table-btn" onClick={() => validateAndEnterTable(tableInput)}>Submit</button>
+                <button className="manual-table-btn" onClick={() => validateAndEnterTable(tableInput)}>Continue</button>
               </div>
             </div>
           </div>

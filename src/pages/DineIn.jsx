@@ -3,7 +3,9 @@ import { useNavigate, useSearchParams, useLocation } from 'react-router-dom'
 import { useLanguage } from '../context/LanguageContext'
 import { useCart } from '../context/CartContext'
 import Header from '../components/Header'
+import VoiceChatSidebar from '../components/VoiceChatSidebar'
 import { DEFAULT_CATEGORIES, DEFAULT_MENU_ITEMS, FLOW5_MENU_ITEMS } from '../data/menuData'
+import { loadBackendMenu } from '../utils/menuLoader'
 import '../styles/dinein.css'
 import '../styles/home.css'
 
@@ -20,7 +22,8 @@ export default function DineIn() {
     updateNote,
     clearCart,
     tableNumber,
-    setTableNumber
+    setTableNumber,
+    setOrderType
   } = useCart()
 
   // Parse initial flow: 1=Home, 2=Full Menu, 3=Prompt Bubble, 4=Voice Agent, 5=Conversation
@@ -109,68 +112,98 @@ export default function DineIn() {
   // Parse initial flow: 1=Home, 2=Full Menu, 3=Prompt Bubble, 4=Voice Agent, 5=Conversation, 6=Manual Empty, 7=Manual Badge, 8=Manual Overlay
   const [manualDrawerOpen, setManualDrawerOpen] = useState(initialFlow === 8)
 
-  // Pre-seed sample cart item based on flow
+  // Keep UI drawer/sidebar state in sync with flow without auto-seeding cart items
   useEffect(() => {
-    if (flow === 6) {
-      clearCart()
+    if (flow === 6 || flow === 7) {
       setIsSidebarOpen(false)
       setManualDrawerOpen(false)
-    } else if (flow === 7) {
-      clearCart()
-      setIsSidebarOpen(false)
-      setManualDrawerOpen(false)
-      const chicken65 = DEFAULT_MENU_ITEMS.find(i => i.name === 'Chicken 65')
-      if (chicken65) addToCart(chicken65, 1)
     } else if (flow === 8) {
-      clearCart()
       setIsSidebarOpen(false)
       setManualDrawerOpen(true)
-      const dosa = {
-        id: 101,
-        name: 'Onion Rava Dosa',
-        tamilName: 'வெங்காய ரவா தோசை',
-        category: 'dosa',
-        price: 100,
-        description: 'Crispy semolina dosa with fine chopped onions, green chillies & spice blend.',
-        image: '/assets/images/dishes/onion_rava_dosa.png',
-        serves: '1',
-        note: 'Please, Just a little bit spicy only....'
-      }
-      const butterChicken = DEFAULT_MENU_ITEMS.find(i => i.name === 'Butter Chicken') || {
-        id: 8,
-        name: 'Butter Chicken',
-        price: 240,
-        serves: '1',
-        description: 'Tender chicken in rich butter tomato gravy served with basmati rice.',
-        image: '/assets/images/dishes/butter_chicken.png',
-        note: 'Please, Just a little bit spicy only....'
-      }
-      addToCart(dosa, 1)
-      addToCart(butterChicken, 1)
-    } else if (cart.length === 0) {
-      const sampleItem = DEFAULT_MENU_ITEMS.find(i => i.name === 'Chicken Biryani')
-      if (sampleItem) {
-        addToCart(sampleItem, 1)
-        setTimeout(() => {
-          updateNote(sampleItem.id, 'Please, Just a little bit spicy only....')
-        }, 100)
-      }
     }
   }, [flow])
 
-  // In Flow 4: exactly 8 dishes matching Flow 4 screenshot (4x2)
-  // In Flow 5: Onion Rava Dosa + Chicken selections matching Flow 5 screenshot
-  // In Flow 2 & 3: full 10 dishes (5x2)
+  const [menuCategories, setMenuCategories] = useState(DEFAULT_CATEGORIES)
+  const [menuItems, setMenuItems] = useState([])
+  const [menuLoading, setMenuLoading] = useState(true)
+  const [menuError, setMenuError] = useState('')
+
+  useEffect(() => {
+    setOrderType('Dine In')
+    localStorage.setItem('active_order_type', 'dine_in')
+    let active = true
+    setMenuLoading(true)
+    setMenuError('')
+    loadBackendMenu()
+      .then(({ categories, items }) => {
+        if (!active) return
+        if (categories.length > 0) setMenuCategories(categories)
+        setMenuItems(items)
+      })
+      .catch((err) => {
+        if (!active) return
+        setMenuError(err?.message || 'Failed to load menu from backend.')
+      })
+      .finally(() => {
+        if (active) setMenuLoading(false)
+      })
+    return () => { active = false }
+  }, [])
+
+  // Listen to unified Voice/Chat agent menu filters & cart commands
+  useEffect(() => {
+    const onMenuFilter = (e) => {
+      const { categoryName = '', foodType = '', searchQuery: sq = '' } = e.detail || {}
+      if (foodType === 'VEG') setFilterOption('veg')
+      else if (foodType === 'NON_VEG' || foodType === 'EGG') setFilterOption('non-veg')
+      else if (foodType === 'ALL') setFilterOption('all')
+
+      if (categoryName) {
+        const lower = categoryName.toLowerCase()
+        if (lower === 'all') {
+          setActiveCategory('all')
+        } else {
+          const matchedCat = menuCategories.find(
+            (c) =>
+              (c.name || '').toLowerCase().includes(lower) ||
+              lower.includes((c.name || '').toLowerCase()) ||
+              (c.id || '').toLowerCase().includes(lower)
+          )
+          if (matchedCat) setActiveCategory(matchedCat.id)
+        }
+      }
+      if (typeof sq === 'string' && sq.trim()) setSearchQuery(sq.trim())
+      else if (categoryName) setSearchQuery('')
+    }
+
+    const onOpenCartDrawer = (e) => {
+      if (e.detail?.open !== false) {
+        setIsSidebarOpen(true)
+        setSidebarMode('cart')
+      }
+    }
+
+    window.addEventListener('maitred:menu-filter', onMenuFilter)
+    window.addEventListener('maitred:open-cart-drawer', onOpenCartDrawer)
+    return () => {
+      window.removeEventListener('maitred:menu-filter', onMenuFilter)
+      window.removeEventListener('maitred:open-cart-drawer', onOpenCartDrawer)
+    }
+  }, [menuCategories])
+
+  // In Flow 4: show up to 8 dishes; in Flow 5: Flow 5 preset or backend items; otherwise full backend menu
   const activeDataset = useMemo(() => {
+    if (menuItems.length > 0) {
+      return menuItems
+    }
     if (flow === 5) {
       return FLOW5_MENU_ITEMS
     }
     if (flow === 4) {
-      // Flow 4 displays the 8 dishes: Chicken 65, Tandoori Chicken, Fish Fry, Mutton Curry, Egg Curry, Tikka, Butter, Biryani
       return DEFAULT_MENU_ITEMS.filter(i => i.name !== 'Prawn Fry' && i.name !== 'Chicken Korma')
     }
     return DEFAULT_MENU_ITEMS
-  }, [flow])
+  }, [flow, menuItems])
 
   // Filter items based on category, search, and availability
   const filteredItems = useMemo(() => {
@@ -261,54 +294,21 @@ export default function DineIn() {
       if (lower.includes('order') || lower.includes('add') || lower.includes('want') || lower.includes('please order')) {
         let matched = null
         if (lower.includes('biryani')) {
-          matched = DEFAULT_MENU_ITEMS.find(i => i.name.toLowerCase().includes('biryani')) || {
-            id: 9,
-            name: 'Chicken Biryani',
-            price: 210,
-            image: '/assets/images/dishes/chicken_biryani.png'
-          }
+          matched = activeDataset.find(i => i.name.toLowerCase().includes('biryani')) || DEFAULT_MENU_ITEMS.find(i => i.name.toLowerCase().includes('biryani'))
         } else if (lower.includes('butter chicken') || lower.includes('butter')) {
-          matched = DEFAULT_MENU_ITEMS.find(i => i.name.toLowerCase().includes('butter')) || {
-            id: 8,
-            name: 'Butter Chicken',
-            price: 240,
-            image: '/assets/images/dishes/butter_chicken.png'
-          }
+          matched = activeDataset.find(i => i.name.toLowerCase().includes('butter')) || DEFAULT_MENU_ITEMS.find(i => i.name.toLowerCase().includes('butter'))
         } else if (lower.includes('tikka')) {
-          matched = DEFAULT_MENU_ITEMS.find(i => i.name.toLowerCase().includes('tikka')) || {
-            id: 7,
-            name: 'Chicken Tikka Masala',
-            price: 220,
-            image: '/assets/images/dishes/chicken_tikka_masala.png'
-          }
+          matched = activeDataset.find(i => i.name.toLowerCase().includes('tikka')) || DEFAULT_MENU_ITEMS.find(i => i.name.toLowerCase().includes('tikka'))
         } else if (lower.includes('dosa') || lower.includes('rava')) {
-          matched = FLOW5_MENU_ITEMS.find(i => i.name.toLowerCase().includes('dosa')) || {
-            id: 101,
-            name: 'Onion Rava Dosa',
-            price: 100,
-            image: '/assets/images/dishes/onion_rava_dosa.png'
-          }
+          matched = activeDataset.find(i => i.name.toLowerCase().includes('dosa')) || FLOW5_MENU_ITEMS.find(i => i.name.toLowerCase().includes('dosa'))
         } else if (lower.includes('coffee') || lower.includes('filter')) {
-          matched = FLOW5_MENU_ITEMS.find(i => i.name.toLowerCase().includes('coffee')) || {
-            id: 102,
-            name: 'Special Filter Coffee',
-            price: 45,
-            image: '/assets/images/dishes/filter_coffee.png'
-          }
+          matched = activeDataset.find(i => i.name.toLowerCase().includes('coffee')) || FLOW5_MENU_ITEMS.find(i => i.name.toLowerCase().includes('coffee'))
         } else if (lower.includes('chicken 65')) {
-          matched = DEFAULT_MENU_ITEMS.find(i => i.name.toLowerCase().includes('chicken 65')) || {
-            id: 1,
-            name: 'Chicken 65',
-            price: 180,
-            image: '/assets/images/dishes/chicken_65.png'
-          }
+          matched = activeDataset.find(i => i.name.toLowerCase().includes('chicken 65')) || DEFAULT_MENU_ITEMS.find(i => i.name.toLowerCase().includes('chicken 65'))
         } else if (lower.includes('chicken')) {
-          matched = DEFAULT_MENU_ITEMS.find(i => i.name.toLowerCase().includes('biryani')) || {
-            id: 9,
-            name: 'Chicken Biryani',
-            price: 210,
-            image: '/assets/images/dishes/chicken_biryani.png'
-          }
+          matched = activeDataset.find(i => i.name.toLowerCase().includes('chicken')) || DEFAULT_MENU_ITEMS.find(i => i.name.toLowerCase().includes('biryani'))
+        } else {
+          matched = activeDataset.find(i => lower.includes(i.name.toLowerCase()))
         }
 
         if (matched) {
@@ -409,10 +409,8 @@ export default function DineIn() {
         menuWireframeHeader={true}
         showDateTime={true}
         showServiceBell={false}
-        onTableClick={() => {
-          const next = prompt('Enter Table Number:', tableNumber || '06')
-          if (next) setTableNumber(next)
-        }}
+        editableTable={true}
+        onTableChange={(next) => setTableNumber(next)}
       />
 
       {/* Main 2-Column Content */}
@@ -521,7 +519,7 @@ export default function DineIn() {
 
             {/* Category Pills Row */}
             <div className="menu-categories-scroll">
-              {DEFAULT_CATEGORIES.map(cat => {
+              {menuCategories.map(cat => {
                 const isActive = activeCategory === cat.id
                 return (
                   <button
@@ -540,9 +538,23 @@ export default function DineIn() {
                         </svg>
                       </div>
                     ) : (
-                      <img src={cat.image} alt={cat.name} className="menu-cat-thumb" />
+                      <img
+                        src={cat.image}
+                        alt={cat.name}
+                        className="menu-cat-thumb"
+                        onError={(e) => {
+                          e.currentTarget.onerror = null
+                          e.currentTarget.src = '/assets/images/dishes/masala_dosa.png'
+                        }}
+                      />
                     )}
-                    <span className="menu-cat-name">{cat.name}</span>
+                    <span
+                      className="menu-cat-name"
+                      style={{ maxWidth: '66px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+                      title={cat.name}
+                    >
+                      {cat.name}
+                    </span>
                   </button>
                 )
               })}
@@ -551,6 +563,14 @@ export default function DineIn() {
 
           {/* Bottom Card: Dishes Grid */}
           <div className="menu-dishes-card">
+            {menuLoading && menuItems.length === 0 && (
+              <div style={{ padding: '1rem', textAlign: 'center', color: '#888' }}>Loading menu from server...</div>
+            )}
+            {menuError && (
+              <div style={{ padding: '0.75rem 1rem', marginBottom: '0.75rem', background: '#fef2f2', color: '#991b1b', borderRadius: '8px', fontSize: '0.88rem' }}>
+                {menuError} (showing fallback items)
+              </div>
+            )}
             <div className="menu-dishes-grid">
               {filteredItems.map(item => {
                 const qty = getItemQty(item.id)
@@ -727,9 +747,11 @@ export default function DineIn() {
                             </div>
                           </div>
 
-                          <div className="manual-cart-note-box">
-                            {item.note || 'Please, Just a little bit spicy only....'}
-                          </div>
+                          {item.note ? (
+                            <div className="manual-cart-note-box">
+                              {item.note}
+                            </div>
+                          ) : null}
                         </div>
                       )
                     })}
@@ -754,269 +776,16 @@ export default function DineIn() {
         {/* Right Column: Voice Agent Sidebar (Flow 4 & 5) or My Orders Cart */}
         {isSidebarOpen ? (
           <aside className={`menu-right-sidebar ${sidebarMode !== 'cart' ? 'voice-panel-mode' : ''}`}>
-            {/* FLOW 4: Voice Agent Prompts */}
-            {sidebarMode === 'voice_prompt' && (
-              <div className="voice-agent-container">
-                <div className="voice-agent-top-pane">
-                  <div className="voice-agent-header-row">
-                    <span className="voice-agent-header-title">Talk to your agent</span>
-                    <button
-                      className="voice-agent-close-btn"
-                      onClick={() => {
-                        setIsSidebarOpen(false)
-                        setFlow(2)
-                      }}
-                      title="Close Voice Assistant"
-                      type="button"
-                      aria-label="Close Voice Assistant"
-                    >
-                      ✕
-                    </button>
-                  </div>
-
-                  {/* 3D Chef Avatar with Waveform Graphic & Audio Badge */}
-                  <div className="voice-agent-visual-center">
-                    <div className="voice-agent-waveform-bars">
-                      {Array.from({ length: 32 }).map((_, i) => (
-                        <div
-                          key={i}
-                          className="voice-wave-bar"
-                          style={{
-                            animationDelay: `${(i % 6) * 0.18}s`,
-                            height: `${10 + (Math.sin(i) + 1) * 14}px`
-                          }}
-                        />
-                      ))}
-                    </div>
-                    <img
-                      src="/assets/images/chef_avatar_bust.png"
-                      alt="AI Voice Agent"
-                      className="voice-agent-chef-img"
-                    />
-                    <div className="voice-agent-mic-badge" onClick={() => setFlow(5)} title="Tap to talk">
-                      <svg viewBox="0 0 24 24" width="18" height="18" fill="none">
-                        <circle cx="9.5" cy="7.5" r="3.5" fill="#ffffff" />
-                        <path d="M3.5 18c0-3 2.7-5 6-5s6 2 6 5" fill="#ffffff" />
-                        <path d="M17.5 9a3.5 3.5 0 0 1 0 5" stroke="#ffffff" strokeWidth="2.2" strokeLinecap="round" />
-                        <path d="M20.5 7a6.5 6.5 0 0 1 0 9" stroke="#ffffff" strokeWidth="2.2" strokeLinecap="round" />
-                      </svg>
-                    </div>
-                  </div>
-
-                  {/* 4 Suggestion Prompt Pills */}
-                  <div className="voice-prompt-list">
-                    {PROMPTS.map((promptText, idx) => (
-                      <button
-                        key={idx}
-                        className="voice-prompt-pill"
-                        onClick={() => handlePromptClick(promptText)}
-                        type="button"
-                      >
-                        <div className="prompt-pill-icon">
-                          <svg viewBox="0 0 24 24" width="18" height="18" fill="none">
-                            <circle cx="9.5" cy="7.5" r="3.5" fill="#EAA639" />
-                            <path d="M3.5 18c0-3 2.7-5 6-5s6 2 6 5" fill="#EAA639" />
-                            <path d="M17.5 9a3.5 3.5 0 0 1 0 5" stroke="#EAA639" strokeWidth="2.2" strokeLinecap="round" />
-                            <path d="M20.5 7a6.5 6.5 0 0 1 0 9" stroke="#EAA639" strokeWidth="2.2" strokeLinecap="round" />
-                          </svg>
-                        </div>
-                        <span className="prompt-pill-text">{promptText}</span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Bottom Input Pill */}
-                <div className="voice-agent-bottom-pane">
-                  <form className="voice-bottom-input-wrap" onSubmit={handleSendInput}>
-                    <input
-                      type="text"
-                      className="voice-bottom-input"
-                      placeholder="Tap To Speak Or Just Hey...."
-                      value={agentInputText}
-                      onChange={(e) => setAgentInputText(e.target.value)}
-                    />
-                    <button className="voice-mic-submit-btn" type="submit" title="Send or Speak">
-                      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="#EAA639" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round">
-                        <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z" />
-                        <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
-                        <line x1="12" y1="19" x2="12" y2="23" />
-                        <path d="M19 3v2" stroke="#EAA639" strokeWidth="1.8" />
-                        <path d="M18 4h2" stroke="#EAA639" strokeWidth="1.8" />
-                      </svg>
-                    </button>
-                  </form>
-
-                  <div className="sidebar-panel-mode-switch">
-                    <button
-                      className="sidebar-switch-link"
-                      onClick={() => setSidebarMode('cart')}
-                      type="button"
-                    >
-                      View Cart & Place Order ({cart.length}) ➔
-                    </button>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* FLOW 5: Agent Conversation Stream */}
-            {sidebarMode === 'voice_conversation' && (
-              <div className="voice-agent-container">
-                {/* Top Pane: Header and Chef Avatar (Pinned) */}
-                <div className="voice-agent-top-pane">
-                  <div className="voice-agent-header-row">
-                    <span className="voice-agent-header-title">Talk to your Maitre D</span>
-                    <button
-                      className="voice-agent-close-btn"
-                      onClick={() => {
-                        setIsSidebarOpen(false)
-                        setFlow(2)
-                      }}
-                      title="Close Voice Assistant"
-                      type="button"
-                      aria-label="Close Voice Assistant"
-                    >
-                      ✕
-                    </button>
-                  </div>
-
-                  {/* Compact Chef Avatar with Waveform */}
-                  <div className="voice-agent-visual-center compact">
-                    <div className="voice-agent-waveform-bars">
-                      {Array.from({ length: 28 }).map((_, i) => (
-                        <div
-                          key={i}
-                          className="voice-wave-bar"
-                          style={{
-                            animationDelay: `${(i % 5) * 0.2}s`,
-                            height: `${8 + (Math.sin(i * 1.5) + 1) * 10}px`
-                          }}
-                        />
-                      ))}
-                    </div>
-                    <img
-                      src="/assets/images/chef_avatar_bust.png"
-                      alt="AI Voice Agent"
-                      className="voice-agent-chef-img"
-                    />
-                    <div className="voice-agent-mic-badge" title="Maitre D Listening">
-                      <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
-                        <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z" />
-                        <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
-                        <line x1="12" y1="19" x2="12" y2="23" />
-                      </svg>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Middle Pane: Dynamic Conversation Stream (Auto-scrolls & Fully Visible) */}
-                <div className="voice-chat-stream" ref={chatStreamRef}>
-                  {chatMessages.map((msg) => {
-                    if (msg.sender === 'agent') {
-                      return (
-                        <div key={msg.id} className="chat-row-agent">
-                          <img
-                            src="/assets/images/chef_avatar_head.png"
-                            alt="Chef"
-                            className="chat-avatar-chef"
-                          />
-                          <div className="chat-agent-bubble-wrap">
-                            {msg.text && (
-                              <div className="chat-bubble-agent-text">
-                                {msg.text}
-                              </div>
-                            )}
-                            {msg.richCard && (
-                              <div className="chat-agent-rich-card" style={{ marginTop: msg.text ? '6px' : '0' }}>
-                                <div className="chat-rich-card-title">{msg.richCard.title}</div>
-                                <div className="chat-category-chips-row">
-                                  {(msg.richCard.categories || []).map((cat, ci) => (
-                                    <div key={ci} className="chat-mini-chip-btn" onClick={scrollToLeftMenu}>
-                                      <img src={cat.img} alt={cat.name} className="chat-mini-chip-img" />
-                                      <span className="chat-mini-chip-name">{cat.name}</span>
-                                    </div>
-                                  ))}
-                                </div>
-                                <span className="chat-see-menu-link" onClick={scrollToLeftMenu}>
-                                  ← See menu list in the left column
-                                </span>
-                              </div>
-                            )}
-                          </div>
-                        </div>
-                      )
-                    }
-
-                    // User Message
-                    return (
-                      <div key={msg.id} className="chat-row-user">
-                        <div className="chat-bubble-user-text">
-                          {msg.text}
-                        </div>
-                        <div className="chat-avatar-user-badge">
-                          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
-                            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
-                            <circle cx="12" cy="7" r="4" />
-                          </svg>
-                        </div>
-                      </div>
-                    )
-                  })}
-
-                  {/* Typing Indicator */}
-                  {isAgentTyping && (
-                    <div className="chat-row-agent">
-                      <img
-                        src="/assets/images/chef_avatar_head.png"
-                        alt="Chef"
-                        className="chat-avatar-chef"
-                      />
-                      <div className="chat-bubble-agent-typing">
-                        <span />
-                        <span />
-                        <span />
-                      </div>
-                    </div>
-                  )}
-                </div>
-
-                {/* Bottom Pane: Input Pill + Order Button (Pinned) */}
-                <div className="voice-agent-bottom-pane">
-                  <form className="voice-bottom-input-wrap" onSubmit={handleSendInput}>
-                    <input
-                      type="text"
-                      className="voice-bottom-input"
-                      placeholder="Tap To Speak Or Just Hey...."
-                      value={agentInputText}
-                      onChange={(e) => {
-                        setAgentInputText(e.target.value)
-                        scrollToChatBottom()
-                      }}
-                      onFocus={scrollToChatBottom}
-                    />
-                    <button className="voice-mic-submit-btn" type="submit" title="Send or Speak">
-                      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="#EAA639" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round">
-                        <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z" />
-                        <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
-                        <line x1="12" y1="19" x2="12" y2="23" />
-                        <path d="M19 3v2" stroke="#EAA639" strokeWidth="1.8" />
-                        <path d="M18 4h2" stroke="#EAA639" strokeWidth="1.8" />
-                      </svg>
-                    </button>
-                  </form>
-
-                  <div className="sidebar-panel-mode-switch">
-                    <button
-                      className="sidebar-switch-link"
-                      onClick={() => setSidebarMode('cart')}
-                      type="button"
-                    >
-                      View Cart & Place Order ({cart.length}) ➔
-                    </button>
-                  </div>
-                </div>
-              </div>
+            {sidebarMode !== 'cart' && (
+              <VoiceChatSidebar
+                mode="dinein"
+                cartCount={cart.length}
+                onClose={() => {
+                  setIsSidebarOpen(false)
+                  setFlow(2)
+                }}
+                onViewCart={() => setSidebarMode('cart')}
+              />
             )}
 
             {/* MY ORDERS / CART VIEW (Traditional Order View) */}

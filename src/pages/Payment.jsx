@@ -3,6 +3,7 @@ import { useLocation, useNavigate, Link } from 'react-router-dom';
 import Header from '../components/Header';
 import { useCart } from '../context/CartContext';
 import { useVoiceAgent } from '../context/VoiceAgentContext';
+import { useCheckoutStore } from '../store/useCheckoutStore';
 import '../styles/payment.css';
 import '../styles/flow_screens.css';
 
@@ -11,6 +12,12 @@ const Payment = ({ isTakeaway: propIsTakeaway }) => {
   const navigate = useNavigate();
   const isTakeaway = propIsTakeaway !== undefined ? propIsTakeaway : (location.pathname.includes('takeaway') || location.pathname.includes('take-away'));
   const { agentState, setOrderPlaced, startOrderTracking, setFlowStage } = useVoiceAgent();
+  const {
+    customerName: storeName,
+    customerPhone: storePhone,
+    paymentMethod: storeMethod,
+    setPaymentMethod: setStoreMethod,
+  } = useCheckoutStore();
   const {
     cart,
     changeQty,
@@ -26,13 +33,19 @@ const Payment = ({ isTakeaway: propIsTakeaway }) => {
     isCartOpen,
     setIsCartOpen
   } = useCart();
-  const [selectedMethod, setSelectedMethod] = useState('Cash');
+  const [selectedMethod, setSelectedMethod] = useState(() => (storeMethod === 'UPI' ? 'UPI' : 'Cash'));
   const [isPollingCash, setIsPollingCash] = useState(false);
+
+  useEffect(() => {
+    if (storeMethod) {
+      setSelectedMethod(storeMethod === 'UPI' ? 'UPI' : 'Cash');
+    }
+  }, [storeMethod]);
 
   const { formData: rawFormData = {}, autoConfirmMethod } = location.state || {};
   const formData = {
-    name:  agentState?.customerName  || rawFormData.name  || sessionStorage.getItem('customer_name')  || '',
-    phone: agentState?.mobileNumber  || rawFormData.phone || sessionStorage.getItem('customer_phone') || ''
+    name:  storeName || agentState?.customerName || rawFormData.name || sessionStorage.getItem('customer_name') || '',
+    phone: storePhone || agentState?.mobileNumber || rawFormData.phone || sessionStorage.getItem('customer_phone') || ''
   };
 
   useEffect(() => {
@@ -275,9 +288,9 @@ const Payment = ({ isTakeaway: propIsTakeaway }) => {
   };
 
   const isManualPayment = location.state?.manualFlow || false;
-  const initialMethod = location.state?.initialMethod || 'Cash';
-  const grandTotalFromState = location.state?.grandTotal || (isManualPayment ? 418.20 : (total || 525.00));
-  const subtotalFromState = location.state?.subtotal || (isManualPayment ? 340.00 : (subtotal || 500.00));
+  const orderedItems = cart.length > 0 ? cart : (Array.isArray(location.state?.cartData) ? location.state.cartData : []);
+  const subtotalFromState = Number(location.state?.subtotal ?? subtotal ?? 0);
+  const grandTotalFromState = Number(location.state?.grandTotal ?? total ?? subtotalFromState);
 
   useEffect(() => {
     if (location.state?.initialMethod) {
@@ -289,44 +302,29 @@ const Payment = ({ isTakeaway: propIsTakeaway }) => {
     const isUpi = selectedMethod === 'UPI';
 
     const handleManualConfirm = () => {
-      navigate('/order-success', {
-        state: {
-          manualFlow: true,
-          isManualOrderConfirmed: true,
-          orderId: '1042',
-          prepTime: '15 – 20 Mins',
-          paymentMethod: selectedMethod,
-          total: 418.20,
-          subtotal: 340.00
-        }
-      });
+      handleConfirm(selectedMethod);
     };
 
     return (
       <div className="flow-page-bg">
-        <div className="flow-top-breadcrumbs">
-          {isUpi ? 'Maitre D · Manual UPI payment' : 'Maitre D · Manual cash payment'}
-        </div>
         <Header
-          tableNumber={tableNumber || '06'}
+          tableNumber={isTakeaway ? 'Take Away' : (tableNumber || '06')}
           menuWireframeHeader={true}
           showDateTime={true}
-          showServiceBell={true}
-          onTableClick={() => {
-            const next = prompt('Enter Table Number:', tableNumber || '06');
-            if (next) setTableNumber(next);
-          }}
+          showServiceBell={!isTakeaway}
+          editableTable={!isTakeaway}
+          onTableChange={(next) => setTableNumber(next)}
         />
 
         <main className="manual-payment-center-wrap">
           <div className="manual-payment-card">
             <button
               className="manual-back-to-menu-btn"
-              onClick={() => navigate('/dine-in')}
+              onClick={() => navigate(isTakeaway ? '/takeaway-checkout' : '/checkout', { state: location.state })}
               type="button"
             >
               <i className="fa-solid fa-arrow-left" />
-              <span>Back to Menu</span>
+              <span>Back to Checkout</span>
             </button>
 
             <h1 className="manual-payment-title">Payment</h1>
@@ -374,7 +372,7 @@ const Payment = ({ isTakeaway: propIsTakeaway }) => {
                 <div className="manual-upi-qr-card">
                   <div className="manual-upi-qr-frame">
                     <img
-                      src="https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=upi://pay?pa=maitred@upi&pn=MaitreD&am=418.20&cu=INR"
+                      src={`https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(`upi://pay?pa=maitred@upi&pn=MaitreD&am=${grandTotalFromState.toFixed(2)}&cu=INR`)}`}
                       alt="UPI QR Code"
                       className="manual-upi-qr-image"
                     />
@@ -387,50 +385,52 @@ const Payment = ({ isTakeaway: propIsTakeaway }) => {
 
                 {/* Right Calculation Box */}
                 <div className="manual-payment-calc-box upi-calc-box">
+                  {orderedItems.length > 0 && (
+                    <div style={{ borderBottom: '1px solid #e4e4e7', paddingBottom: '8px', marginBottom: '8px', maxHeight: '160px', overflowY: 'auto' }}>
+                      <div style={{ fontSize: '0.78rem', fontWeight: 700, color: '#71717a', textTransform: 'uppercase', marginBottom: '6px' }}>
+                        Items Ordered ({orderedItems.reduce((s, i) => s + (Number(i.quantity) || 1), 0)})
+                      </div>
+                      {orderedItems.map((it) => (
+                        <div key={it.id} className="manual-calc-row" style={{ fontSize: '0.88rem', padding: '3px 0' }}>
+                          <span>{it.name} × {it.quantity || 1}</span>
+                          <span>Rs. {((Number(it.price) || 0) * (Number(it.quantity) || 1)).toFixed(2)}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                   <div className="manual-calc-row">
                     <span>Sub total</span>
-                    <span>Rs. 340.00</span>
-                  </div>
-                  <div className="manual-calc-row">
-                    <span>Service Charge (5%)</span>
-                    <span>Rs. 17.00</span>
-                  </div>
-                  <div className="manual-calc-row">
-                    <span>GST (18%)</span>
-                    <span>Rs. 61.20</span>
-                  </div>
-                  <div className="manual-calc-row">
-                    <span>Service Charge (0)</span>
-                    <span>Rs. 0</span>
+                    <span>Rs. {subtotalFromState.toFixed(2)}</span>
                   </div>
                   <div className="manual-calc-row total-row">
                     <span>Total :</span>
-                    <span>Rs. 418.20</span>
+                    <span>Rs. {grandTotalFromState.toFixed(2)}</span>
                   </div>
                 </div>
               </div>
             ) : (
               /* Cash Calculation Box */
               <div className="manual-payment-calc-box">
+                {orderedItems.length > 0 && (
+                  <div style={{ borderBottom: '1px solid #e4e4e7', paddingBottom: '8px', marginBottom: '8px', maxHeight: '160px', overflowY: 'auto' }}>
+                    <div style={{ fontSize: '0.78rem', fontWeight: 700, color: '#71717a', textTransform: 'uppercase', marginBottom: '6px' }}>
+                      Items Ordered ({orderedItems.reduce((s, i) => s + (Number(i.quantity) || 1), 0)})
+                    </div>
+                    {orderedItems.map((it) => (
+                      <div key={it.id} className="manual-calc-row" style={{ fontSize: '0.88rem', padding: '3px 0' }}>
+                        <span>{it.name} × {it.quantity || 1}</span>
+                        <span>Rs. {((Number(it.price) || 0) * (Number(it.quantity) || 1)).toFixed(2)}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
                 <div className="manual-calc-row">
                   <span>Sub total</span>
-                  <span>Rs. 340.00</span>
-                </div>
-                <div className="manual-calc-row">
-                  <span>Service Charge (5%)</span>
-                  <span>Rs. 17.00</span>
-                </div>
-                <div className="manual-calc-row">
-                  <span>GST (18%)</span>
-                  <span>Rs. 61.20</span>
-                </div>
-                <div className="manual-calc-row">
-                  <span>Service Charge (0)</span>
-                  <span>Rs. 0</span>
+                  <span>Rs. {subtotalFromState.toFixed(2)}</span>
                 </div>
                 <div className="manual-calc-row total-row">
                   <span>Total :</span>
-                  <span>Rs. 418.20</span>
+                  <span>Rs. {grandTotalFromState.toFixed(2)}</span>
                 </div>
               </div>
             )}
@@ -543,7 +543,7 @@ const Payment = ({ isTakeaway: propIsTakeaway }) => {
               <div className="flow-upi-scan-label">UPI QR Fast Scan</div>
               <div className="flow-upi-scan-content">
                 <img
-                  src="https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=upi://pay?pa=restaurant@bank&pn=MaitreD&am=525.00&cu=INR"
+                  src={`https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${encodeURIComponent(`upi://pay?pa=restaurant@bank&pn=MaitreD&am=${grandTotalFromState.toFixed(2)}&cu=INR`)}`}
                   alt="UPI QR Code"
                   className="flow-qr-code-img"
                 />

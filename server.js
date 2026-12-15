@@ -144,6 +144,36 @@ app.post('/api/chat', async (req, res) => {
 });
 
 // Handle SPA routing: serve index.html for any unknown routes
+const BACKEND_URL = (process.env.BACKEND_URL || 'http://127.0.0.1:8001').replace(/\/+$/, '');
+
+// Proxy backend API and static asset routes to MatrieD_backend
+app.use(['/api', '/static'], async (req, res, next) => {
+    if (req.originalUrl === '/api/chat') return next();
+    try {
+        const targetUrl = `${BACKEND_URL}${req.originalUrl}`;
+        const headers = { ...req.headers };
+        delete headers.host;
+        const init = {
+            method: req.method,
+            headers,
+        };
+        if (req.method !== 'GET' && req.method !== 'HEAD' && req.body && Object.keys(req.body).length > 0) {
+            init.body = JSON.stringify(req.body);
+            headers['content-type'] = 'application/json';
+        }
+        const upstream = await fetch(targetUrl, init);
+        res.status(upstream.status);
+        upstream.headers.forEach((value, key) => {
+            if (key.toLowerCase() !== 'transfer-encoding') res.setHeader(key, value);
+        });
+        const buf = Buffer.from(await upstream.arrayBuffer());
+        res.send(buf);
+    } catch (err) {
+        console.error('Backend proxy error:', err);
+        res.status(502).json({ error: { message: 'MatrieD_backend is unreachable at ' + BACKEND_URL } });
+    }
+});
+
 app.get('*', (req, res) => {
     res.sendFile(path.join(__dirname, 'dist', 'index.html'));
 });

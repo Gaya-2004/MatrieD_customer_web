@@ -6,10 +6,12 @@ import '../styles/components.css'
 const dataudipiTitleImg = `/assets/images/Dataudupi-Title.png`;
 const udupiBannerImg = `/assets/images/udupi-banner.png`;
 
-function Header({ tableNumber = '06', showFullHeader = false, useTitleImage = false, showDateTime = true, hideTableIndicator = false, onTableClick, showBranchSelector = false, wireframeHeader = false, menuWireframeHeader = false, showServiceBell = true, onCallStaff, children }) {
+function Header({ tableNumber = '06', showFullHeader = false, useTitleImage = false, showDateTime = true, hideTableIndicator = false, onTableClick, onTableChange, editableTable = false, showBranchSelector = false, wireframeHeader = false, menuWireframeHeader = false, showServiceBell = true, onCallStaff, children }) {
   const navigate = useNavigate()
   const { language, setLanguage, t } = useLanguage()
   const [showLangDropdown, setShowLangDropdown] = useState(false)
+  const [isEditingTable, setIsEditingTable] = useState(false)
+  const [draftTable, setDraftTable] = useState(tableNumber || '06')
   const [currentDate, setCurrentDate] = useState('')
   const [currentTime, setCurrentTime] = useState('')
   const [isMobile, setIsMobile] = useState(window.innerWidth <= 768)
@@ -56,16 +58,67 @@ function Header({ tableNumber = '06', showFullHeader = false, useTitleImage = fa
               <span style={{ fontSize: '1.1rem' }}>🛍️</span>
             </div>
           </div>
-        ) : (
+        ) : tableNumber === 'Delivery' ? (
+          <div className="wf-table-group" onClick={onTableClick} style={{ cursor: onTableClick ? 'pointer' : 'default' }} title="Click to change delivery address">
+            <div className="wf-table-pill" style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 700, padding: '10px 20px', borderRadius: '9999px' }}>
+              <span>Delivery</span>
+              <span style={{ fontSize: '1.1rem' }}>🛵</span>
+            </div>
+          </div>
+        ) : !hideTableIndicator ? (
           <div
             className="wf-table-group"
-            onClick={onTableClick}
-            style={onTableClick ? { cursor: 'pointer' } : {}}
-            title="Click to change table"
+            onClick={() => {
+              if (editableTable && !isEditingTable) {
+                setDraftTable(tableNumber || '06')
+                setIsEditingTable(true)
+              } else if (onTableClick && !isEditingTable) {
+                onTableClick()
+              }
+            }}
+            style={(editableTable || onTableClick) ? { cursor: 'pointer' } : {}}
+            title="Click to edit table number"
           >
             <div className="wf-table-pill">{t('tableNo') || 'Table no :'}</div>
-            <div className="wf-table-badge">{tableNumber || '06'}</div>
+            {isEditingTable ? (
+              <input
+                type="text"
+                autoFocus
+                value={draftTable}
+                onChange={(e) => setDraftTable(e.target.value.replace(/[^0-9a-zA-Z-]/g, '').slice(0, 4))}
+                onClick={(e) => e.stopPropagation()}
+                onBlur={() => {
+                  const cleaned = (draftTable || '').trim() || tableNumber || '06'
+                  const formatted = /^\d+$/.test(cleaned) ? cleaned.padStart(2, '0') : cleaned
+                  if (onTableChange) onTableChange(formatted)
+                  setIsEditingTable(false)
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    const cleaned = (draftTable || '').trim() || tableNumber || '06'
+                    const formatted = /^\d+$/.test(cleaned) ? cleaned.padStart(2, '0') : cleaned
+                    if (onTableChange) onTableChange(formatted)
+                    setIsEditingTable(false)
+                  } else if (e.key === 'Escape') {
+                    setIsEditingTable(false)
+                  }
+                }}
+                className="wf-table-badge"
+                style={{
+                  width: '48px',
+                  textAlign: 'center',
+                  border: '2px solid #18181b',
+                  outline: 'none',
+                }}
+              />
+            ) : (
+              <div className="wf-table-badge" title="Click to edit table number">
+                {tableNumber || '06'}
+              </div>
+            )}
           </div>
+        ) : (
+          <div />
         )}
 
         {/* Brand Logo in Center */}
@@ -154,16 +207,20 @@ function Header({ tableNumber = '06', showFullHeader = false, useTitleImage = fa
   if (wireframeHeader) {
     return (
       <header className="wf-header">
-        {/* Table Indicator */}
-        <div
-          className="wf-table-group"
-          onClick={onTableClick}
-          style={onTableClick ? { cursor: 'pointer' } : {}}
-          title="Click to change table"
-        >
-          <div className="wf-table-pill">{t('tableNo') || 'Table no :'}</div>
-          <div className="wf-table-badge">{tableNumber || '06'}</div>
-        </div>
+        {/* Table Indicator (shown only when not hidden) */}
+        {!hideTableIndicator ? (
+          <div
+            className="wf-table-group"
+            onClick={onTableClick}
+            style={onTableClick ? { cursor: 'pointer' } : {}}
+            title="Click to change table"
+          >
+            <div className="wf-table-pill">{t('tableNo') || 'Table no :'}</div>
+            <div className="wf-table-badge">{tableNumber || '06'}</div>
+          </div>
+        ) : (
+          <div />
+        )}
 
         {/* Language Selector */}
         <div className="wf-lang-container">
@@ -218,7 +275,13 @@ function Header({ tableNumber = '06', showFullHeader = false, useTitleImage = fa
         </div>
       ) : (
         <div className="wf-table-group" onClick={() => navigate('/')} style={{ cursor: 'pointer' }}>
-          <div className="wf-table-pill">Take Away 🛍</div>
+          <div className="wf-table-pill">
+            {window.location.pathname.includes('catering')
+              ? 'Catering'
+              : window.location.pathname.includes('delivery') || window.location.pathname.includes('addresses')
+              ? 'Delivery'
+              : 'Take Away 🛍'}
+          </div>
         </div>
       )}
 

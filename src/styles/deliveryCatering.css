@@ -1,0 +1,614 @@
+/* =========================================================
+   MaitreD Delivery & Catering Web Experience
+   Desktop-first, responsive layout preserving MaitreD dark + gold (#DF9B34) brand
+   ========================================================= */
+
+.md-page {
+  min-height: 100vh;
+  background-color: #0c0a09;
+  background-image: radial-gradient(circle at 50% 32%, rgba(0, 0, 0, 0.28) 0%, rgba(0, 0, 0, 0.60) 58%, rgba(0, 0, 0, 0.90) 100%), url('/assets/images/home_bg.jpg');
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-attachment: fixed;
+  color: #f4f1ea;
+  font-family: 'Outfit', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  display: flex;
+  flex-direction: column;
+}
+
+.md-main {
+  width: 100%;
+  max-width: 100%;
+  margin: 0 auto;
+  padding: clamp(1rem, 1.8vw, 1.75rem) clamp(1rem, 2.2vw, 2.5rem) 3rem;
+  flex: 1;
+  box-sizing: border-box;
+}
+
+/* 3-Column Desktop Website Layout for Delivery Menu */
+.md-web-delivery-layout {
+  display: grid;
+  grid-template-columns: clamp(200px, 16vw, 260px) minmax(0, 1fr) clamp(280px, 22vw, 370px);
+  gap: clamp(1rem, 1.5vw, 1.5rem);
+  align-items: start;
+  width: 100%;
+}
+
+.md-cat-sidebar {
+  position: sticky;
+  top: 1.25rem;
+  max-height: calc(100vh - 2.5rem);
+  overflow-y: auto;
+  background: rgba(24, 21, 18, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 18px;
+  padding: 1rem;
+}
+
+.md-cat-sidebar-title {
+  font-size: 0.8rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #df9b34;
+  margin: 0 0 0.75rem 0.5rem;
+}
+
+.md-cat-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.md-cat-item {
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  border: 1px solid transparent;
+  color: #d6cbb8;
+  padding: 0.55rem 0.75rem;
+  border-radius: 10px;
+  font-size: 0.88rem;
+  font-weight: 500;
+  cursor: pointer;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  transition: all 0.15s ease;
+  font-family: inherit;
+}
+
+.md-cat-item:hover {
+  background: rgba(255, 255, 255, 0.06);
+  color: #fff;
+}
+
+.md-cat-item.active {
+  background: rgba(223, 155, 52, 0.18);
+  border-color: rgba(223, 155, 52, 0.5);
+  color: #f4be5e;
+  font-weight: 700;
+}
+
+.md-top-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+  flex-wrap: wrap;
+}
+
+.md-back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: #e2d5bf;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(223, 155, 52, 0.28);
+  padding: 0.5rem 1rem;
+  border-radius: 9999px;
+  font-size: 0.9rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  text-decoration: none;
+}
+
+.md-back-link:hover {
+  background: rgba(223, 155, 52, 0.16);
+  border-color: #df9b34;
+  color: #fff;
+}
+
+.md-page-header {
+  margin-bottom: 1.75rem;
+}
+
+.md-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #df9b34;
+  background: rgba(223, 155, 52, 0.12);
+  border: 1px solid rgba(223, 155, 52, 0.3);
+  padding: 0.3rem 0.8rem;
+  border-radius: 9999px;
+  margin-bottom: 0.75rem;
+}
+
+.md-title {
+  font-size: clamp(1.6rem, 3vw, 2.35rem);
+  font-weight: 800;
+  color: #ffffff;
+  margin: 0 0 0.4rem;
+  letter-spacing: -0.02em;
+}
+
+.md-subtitle {
+  color: #b7afa1;
+  font-size: 1rem;
+  margin: 0;
+  line-height: 1.5;
+}
+
+/* Progress Stepper for Catering */
+.md-stepper {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 0.65rem;
+  margin-bottom: 2rem;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 16px;
+  padding: 0.9rem 1.1rem;
+}
+
+.md-step {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.md-step-bar {
+  height: 4px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.md-step.active .md-step-bar,
+.md-step.done .md-step-bar {
+  background: linear-gradient(90deg, #df9b34, #f4be5e);
+}
+
+.md-step-label {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #7c7569;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.md-step.active .md-step-label,
+.md-step.done .md-step-label {
+  color: #f4be5e;
+}
+
+/* Two-column Desktop Layout */
+.md-grid-2 {
+  display: grid;
+  grid-template-columns: 1.65fr 1fr;
+  gap: 1.75rem;
+  align-items: start;
+}
+
+.md-grid-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 1.25rem;
+}
+
+.md-grid-menu {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 1rem;
+  width: 100%;
+}
+
+.md-card {
+  background: rgba(24, 21, 18, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 18px;
+  padding: 1.4rem;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+}
+
+.md-card + .md-card {
+  margin-top: 1.25rem;
+}
+
+.md-card-highlight {
+  border-color: rgba(223, 155, 52, 0.45);
+  background: linear-gradient(160deg, rgba(35, 28, 19, 0.95), rgba(20, 17, 14, 0.96));
+}
+
+.md-card-title {
+  font-size: 1.1rem;
+  font-weight: 700;
+  color: #ffffff;
+  margin: 0 0 0.85rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.md-sticky-panel {
+  position: sticky;
+  top: 1.5rem;
+}
+
+/* Forms & Inputs */
+.md-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.md-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.md-field.full {
+  grid-column: 1 / -1;
+}
+
+.md-label {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #d6cbb8;
+}
+
+.md-input,
+.md-select,
+.md-textarea {
+  width: 100%;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 12px;
+  padding: 0.78rem 0.95rem;
+  color: #ffffff;
+  font-size: 0.95rem;
+  font-family: inherit;
+  outline: none;
+  transition: border-color 0.2s, background 0.2s;
+  box-sizing: border-box;
+}
+
+.md-input:focus,
+.md-select:focus,
+.md-textarea:focus {
+  border-color: #df9b34;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.md-select option {
+  background: #1b1815;
+  color: #fff;
+}
+
+/* Chips / Pills */
+.md-pill-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+
+.md-pill {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #ded6c8;
+  padding: 0.52rem 1rem;
+  border-radius: 9999px;
+  font-size: 0.88rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.md-pill:hover {
+  border-color: rgba(223, 155, 52, 0.6);
+  color: #fff;
+}
+
+.md-pill.selected {
+  background: #df9b34;
+  border-color: #df9b34;
+  color: #14110c;
+}
+
+/* Buttons */
+.md-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border: none;
+  border-radius: 12px;
+  padding: 0.85rem 1.4rem;
+  font-size: 0.95rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  font-family: inherit;
+}
+
+.md-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.md-btn-primary {
+  background: linear-gradient(135deg, #df9b34, #f0b653);
+  color: #120f0a;
+  box-shadow: 0 6px 20px rgba(223, 155, 52, 0.28);
+}
+
+.md-btn-primary:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 10px 26px rgba(223, 155, 52, 0.4);
+}
+
+.md-btn-secondary {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #f4f1ea;
+}
+
+.md-btn-secondary:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.md-btn-danger {
+  background: rgba(239, 68, 68, 0.14);
+  border: 1px solid rgba(239, 68, 68, 0.4);
+  color: #fca5a5;
+}
+
+.md-btn-block {
+  width: 100%;
+}
+
+/* Alerts & Badges */
+.md-alert {
+  padding: 0.9rem 1.1rem;
+  border-radius: 12px;
+  font-size: 0.9rem;
+  line-height: 1.45;
+  margin-bottom: 1rem;
+}
+
+.md-alert-error {
+  background: rgba(239, 68, 68, 0.14);
+  border: 1px solid rgba(239, 68, 68, 0.4);
+  color: #fecaca;
+}
+
+.md-alert-success {
+  background: rgba(34, 197, 94, 0.14);
+  border: 1px solid rgba(34, 197, 94, 0.4);
+  color: #bbf7d0;
+}
+
+.md-alert-warning {
+  background: rgba(223, 155, 52, 0.14);
+  border: 1px solid rgba(223, 155, 52, 0.45);
+  color: #fde68a;
+}
+
+.md-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.25rem 0.65rem;
+  border-radius: 9999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.md-badge-gold {
+  background: rgba(223, 155, 52, 0.18);
+  color: #f4be5e;
+}
+
+.md-badge-green {
+  background: rgba(34, 197, 94, 0.18);
+  color: #86efac;
+}
+
+.md-badge-red {
+  background: rgba(239, 68, 68, 0.18);
+  color: #fca5a5;
+}
+
+/* Bill / Summary Rows */
+.md-bill-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.48rem 0;
+  font-size: 0.94rem;
+  color: #d6cbb8;
+}
+
+.md-bill-divider {
+  height: 1px;
+  background: rgba(255, 255, 255, 0.1);
+  margin: 0.65rem 0;
+}
+
+.md-bill-total {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-top: 0.35rem;
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: #ffffff;
+}
+
+/* Menu Card in Delivery */
+.md-menu-card {
+  background: rgba(28, 24, 20, 0.95);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 16px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  transition: transform 0.2s, border-color 0.2s;
+}
+
+.md-menu-card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(223, 155, 52, 0.45);
+}
+
+.md-menu-img {
+  width: 100%;
+  height: 170px;
+  object-fit: cover;
+  background: #1f1a16;
+}
+
+.md-menu-body {
+  padding: 1rem;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+/* Autocomplete Dropdown */
+.md-autocomplete-wrap {
+  position: relative;
+}
+
+.md-autocomplete-list {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  z-index: 40;
+  background: #1f1b17;
+  border: 1px solid rgba(223, 155, 52, 0.4);
+  border-radius: 12px;
+  margin-top: 4px;
+  max-height: 240px;
+  overflow-y: auto;
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.55);
+}
+
+.md-autocomplete-item {
+  padding: 0.75rem 1rem;
+  font-size: 0.9rem;
+  color: #f4f1ea;
+  cursor: pointer;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.md-autocomplete-item:hover {
+  background: rgba(223, 155, 52, 0.16);
+}
+
+/* Catering Hero Banner */
+.md-catering-hero {
+  position: relative;
+  border-radius: 22px;
+  overflow: hidden;
+  background: linear-gradient(120deg, rgba(20, 16, 12, 0.88), rgba(223, 155, 52, 0.22)),
+    url('/assets/images/restaurant_bg.png') center/cover no-repeat;
+  border: 1px solid rgba(223, 155, 52, 0.35);
+  padding: 3rem 2.5rem;
+  margin-bottom: 2rem;
+}
+
+/* Modal */
+.md-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.72);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem;
+  z-index: 1000;
+}
+
+.md-modal {
+  background: #1b1815;
+  border: 1px solid rgba(223, 155, 52, 0.35);
+  border-radius: 18px;
+  max-width: 560px;
+  width: 100%;
+  max-height: 85vh;
+  overflow-y: auto;
+  padding: 1.5rem;
+  color: #f4f1ea;
+}
+
+/* Responsive */
+@media (max-width: 1180px) {
+  .md-web-delivery-layout {
+    grid-template-columns: 200px minmax(0, 1fr) 300px;
+  }
+}
+
+@media (max-width: 960px) {
+  .md-web-delivery-layout {
+    grid-template-columns: 1fr;
+  }
+  .md-cat-sidebar {
+    position: static;
+    max-height: none;
+  }
+  .md-cat-list {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+  .md-cat-item {
+    width: auto;
+  }
+  .md-grid-2 {
+    grid-template-columns: 1fr;
+  }
+  .md-sticky-panel {
+    position: static;
+  }
+}
+
+@media (max-width: 680px) {
+  .md-main {
+    padding: 1rem 1rem 3rem;
+  }
+  .md-form-grid {
+    grid-template-columns: 1fr;
+  }
+  .md-stepper {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .md-catering-hero {
+    padding: 2rem 1.35rem;
+  }
+}
